@@ -1,7 +1,7 @@
 (defsystem "secrets-protocol"
   :version "0.1.3"
   :description "CLOS secrets protocol for cl-stack (CSPRNG, tokens, compare, UUID, password KDF)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("encoding-protocol")
   :properties (:cl-repo
@@ -16,7 +16,7 @@
 (defsystem "secrets-protocol/store"
   :version "0.1.0"
   :description "Secret refs + store protocol for secrets-protocol (no material on refs)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("secrets-protocol")
   :serial t
