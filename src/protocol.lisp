@@ -16,13 +16,31 @@
   (:documentation "Return N cryptographically strong random octets."))
 
 (defgeneric backend-uuid (backend &key version)
-  (:documentation "Return UUID string. VERSION :v4 (required) or :v7."))
+  (:documentation "Return UUID string. VERSION :v4 (required) or :v7. The default
+method builds both from BACKEND-RANDOM-BYTES (MAKE-UUID-V4, MAKE-UUID-V7)."))
 
 (defgeneric backend-password-hash (backend password &key algorithm)
-  (:documentation "Return opaque hash string/octets for PASSWORD."))
+  (:documentation "Return an opaque hash string for PASSWORD (octets) under
+ALGORITHM (:argon2id, :argon2i, :pbkdf2 ...; HASH-PASSWORD passes :argon2id by
+default). Unsupported ALGORITHM signals SECRETS-ERROR."))
 
 (defgeneric backend-password-verify (backend password hash)
-  (:documentation "T if PASSWORD matches HASH."))
+  (:documentation "T if PASSWORD (octets) matches HASH, compared in constant time.
+Hashes written by earlier versions and other algorithms the backend knows still
+verify. A malformed or out-of-bounds HASH signals SECRETS-ERROR (never a raw Lisp
+error), and backends cap the cost parameters they read from HASH."))
+
+(defgeneric backend-password-needs-rehash (backend hash &key algorithm)
+  (:documentation "T when HASH was not written with ALGORITHM at the cost
+BACKEND-PASSWORD-HASH uses now (an older algorithm or lower parameters): the
+caller should hash the password again after a successful verify. NIL when it
+matches. A malformed HASH signals SECRETS-ERROR."))
+
+(defmethod backend-password-needs-rehash ((backend secrets-backend) hash &key algorithm)
+  (declare (ignore hash algorithm))
+  (error 'secrets-error
+         :message (format nil "~a does not implement password-needs-rehash"
+                          (class-name (class-of backend)))))
 
 (defun random-bytes (n &key (backend *secrets-backend*))
   (check-type n (integer 0 *))
@@ -58,31 +76,61 @@
   (backend-uuid (%ensure-backend backend) :version version))
 
 (defun unix-ms-now ()
-  "Unix epoch milliseconds (second resolution + internal-time fraction)."
-  (let* ((unix-sec (- (get-universal-time) 2208988800))
-         (frac (mod (get-internal-real-time) internal-time-units-per-second)))
-    (+ (* unix-sec 1000)
-       (floor (* frac 1000) internal-time-units-per-second))))
+  "Unix epoch milliseconds, seconds and fraction from one clock
+(DATETIME-PROTOCOL:NOW, so WITH-FIXED-CLOCK applies)."
+  (let ((now (datetime-protocol:now)))
+    (+ (* (datetime-protocol:instant-seconds now) 1000)
+       (floor (datetime-protocol:instant-nanos now) 1000000))))
 
-(defun %uuid-string (octets)
+(defvar *uuid-v7-last-ms* (atomic-protocol:make-atomic-reference :value 0)
+  "Highest timestamp MAKE-UUID-V7 has issued (RFC 9562 6.2 monotonic guard).")
+
+(defun %uuid-v7-ms ()
+  "UNIX-MS-NOW, never below a timestamp issued before (a clock set back)."
+  (let ((now (unix-ms-now)))
+    (atomic-protocol:atomic-reference-update *uuid-v7-last-ms*
+                                             (lambda (last) (max last now)))))
+
+(defun uuid-string (octets)
+  "Canonical RFC 9562 string (8-4-4-4-12 lower-case hex) of 16 UUID OCTETS, as
+given (version and variant bits are not touched)."
+  (unless (and (typep octets '(vector (unsigned-byte 8))) (= (length octets) 16))
+    (error 'secrets-error :message "a UUID is 16 octets"))
   (flet ((hex (start end)
            (with-output-to-string (out)
              (loop for i from start below end
-                   do (format out "~2,'0x" (aref octets i))))))
-    (string-downcase
-     (format nil "~a-~a-~a-~a-~a"
-             (hex 0 4) (hex 4 6) (hex 6 8) (hex 8 10) (hex 10 16)))))
+                   do (format out "~(~2,'0x~)" (aref octets i))))))
+    (format nil "~a-~a-~a-~a-~a"
+            (hex 0 4) (hex 4 6) (hex 6 8) (hex 8 10) (hex 10 16))))
+
+(defun %uuid-string (octets)
+  "Old internal name of UUID-STRING, kept for crypto-backend-ironclad <= 0.5.0."
+  (uuid-string octets))
+
+(defun %random-octets (given n backend what)
+  (let ((octets (if given
+                    (coerce given '(simple-array (unsigned-byte 8) (*)))
+                    (backend-random-bytes (%ensure-backend backend) n))))
+    (unless (= (length octets) n)
+      (error 'secrets-error :message (format nil "~a needs ~d random bytes" what n)))
+    octets))
+
+(defun make-uuid-v4 (&key random-bytes (backend *secrets-backend*))
+  "RFC 9562 UUID version 4 string. RANDOM-BYTES is 16 CSPRNG octets (or drawn
+from BACKEND); the version and variant bits are set over them."
+  (let ((octets (copy-seq (%random-octets random-bytes 16 backend "UUID v4"))))
+    (setf (aref octets 6) (logior (logand (aref octets 6) #x0f) #x40)
+          (aref octets 8) (logior (logand (aref octets 8) #x3f) #x80))
+    (uuid-string octets)))
 
 (defun make-uuid-v7 (&key unix-ms random-bytes (backend *secrets-backend*))
   "RFC 9562 UUID version 7 string.
    RANDOM-BYTES is 10 CSPRNG octets (or drawn from BACKEND).
-   UNIX-MS defaults to UNIX-MS-NOW."
-  (let* ((ms (or unix-ms (unix-ms-now)))
-         (rand (or random-bytes
-                   (backend-random-bytes (%ensure-backend backend) 10)))
+   UNIX-MS defaults to the current time from one clock, never below a timestamp
+   issued before in this image (RFC 9562 6.2); a given UNIX-MS is used as is."
+  (let* ((ms (or unix-ms (%uuid-v7-ms)))
+         (rand (%random-octets random-bytes 10 backend "UUID v7"))
          (octets (make-array 16 :element-type '(unsigned-byte 8) :initial-element 0)))
-    (unless (= (length rand) 10)
-      (error 'secrets-error :message "UUID v7 needs 10 random bytes"))
     (setf (aref octets 0) (ldb (byte 8 40) ms)
           (aref octets 1) (ldb (byte 8 32) ms)
           (aref octets 2) (ldb (byte 8 24) ms)
@@ -92,21 +140,34 @@
     (replace octets rand :start1 6)
     (setf (aref octets 6) (logior (logand (aref octets 6) #x0f) #x70)
           (aref octets 8) (logior (logand (aref octets 8) #x3f) #x80))
-    (%uuid-string octets)))
+    (uuid-string octets)))
+
+(defmethod backend-uuid ((backend secrets-backend) &key (version :v4))
+  (ecase version
+    ((:v4 :4) (make-uuid-v4 :backend backend))
+    ((:v7 :7) (make-uuid-v7 :backend backend))))
 
 (defun %password-octets (password)
   (etypecase password
     ((simple-array (unsigned-byte 8) (*)) password)
     ((vector (unsigned-byte 8)) (coerce password '(simple-array (unsigned-byte 8) (*))))
     (string
-     (let ((encode (find-symbol "STRING-TO-OCTETS" :babel)))
-       (unless (and encode (fboundp encode))
-         (error 'secrets-error :message "babel required to hash string passwords"))
-       (funcall encode password :encoding :utf-8)))))
+     (coerce (encoding-protocol:encode password :encoding :utf-8)
+             '(simple-array (unsigned-byte 8) (*))))))
 
-(defun hash-password (password &key (algorithm :argon2i) (backend *secrets-backend*))
+(defun hash-password (password &key (algorithm :argon2id) (backend *secrets-backend*))
+  "Hash PASSWORD (a string, UTF-8, or octets) for storage. ALGORITHM :argon2id by
+default (RFC 9106); :argon2i and :pbkdf2 when the backend has them."
   (backend-password-hash (%ensure-backend backend) (%password-octets password)
                          :algorithm algorithm))
 
 (defun verify-password (password hash &key (backend *secrets-backend*))
+  "T if PASSWORD matches HASH (from HASH-PASSWORD, any algorithm or version the
+backend reads). Then check PASSWORD-NEEDS-REHASH and store a fresh hash if T."
   (backend-password-verify (%ensure-backend backend) (%password-octets password) hash))
+
+(defun password-needs-rehash (hash &key (algorithm :argon2id) (backend *secrets-backend*))
+  "T when HASH is weaker than what HASH-PASSWORD writes now with ALGORITHM (another
+algorithm, or lower cost parameters): after a successful VERIFY-PASSWORD, hash the
+password again and store the new hash. NIL when HASH is current."
+  (backend-password-needs-rehash (%ensure-backend backend) hash :algorithm algorithm))
