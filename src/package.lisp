@@ -37,6 +37,10 @@
 
            #:in-memory-secret-store
            #:in-memory-secret-store-p
-           #:make-in-memory-secret-store))
+           #:make-in-memory-secret-store
+           #:backend-password-needs-rehash
+           #:password-needs-rehash
+           #:uuid-string
+           #:make-uuid-v4))
 
 (in-package #:secrets-protocol)
