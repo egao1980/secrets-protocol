@@ -55,4 +55,6 @@
   (declare (ignore password hash))
   (error 'secrets-error :message "OS backend cannot verify passwords"))
 
-(defvar *secrets-backend* (make-instance 'os-secrets-backend))
+(defvar *os-secrets-backend* (make-instance 'os-secrets-backend))
+
+(defvar *secrets-backend* *os-secrets-backend*)
