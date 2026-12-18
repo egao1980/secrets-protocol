@@ -16,8 +16,10 @@ the requested number of octets, including zero. Tokens and UUIDs use the same
 backend. If the OS cannot supply the bytes, the call signals `secrets-error`.
 It never substitutes a weaker generator or returns partial output.
 
-Bind `*secrets-backend*` to select a backend dynamically or pass `:backend`
-to override it for one call. Explicit `nil` still signals `secrets-error`.
+Bind `*secrets-backend*` to select a backend dynamically. Binding it to
+`nil` uses the OS for random bytes, tokens and UUIDs. Pass `:backend` to
+override the binding for one call. Explicit `:backend nil` disables random
+generation and signals `secrets-error` when the call needs random bytes.
 The built-in backend also signals `secrets-error` for password operations.
 There are no new restarts. Load `crypto-backend-ironclad` to install its
 backend for both secrets and [crypto](https://github.com/egao1980/crypto-protocol).

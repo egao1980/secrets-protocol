@@ -2,9 +2,23 @@
 
 ;;; Protocol-only. Ironclad backend lives in crypto-backend-ironclad.
 
-(deftest no-backend-signals
+(deftest nil-binding-uses-os-randomness
   (let ((secrets-protocol:*secrets-backend* nil))
-    (ok (signals (secrets-protocol:random-bytes 8)
+    (ok (typep (secrets-protocol:random-bytes 8) '(vector (unsigned-byte 8) 8)))
+    (ok (= 8 (length (secrets-protocol:token-bytes 8))))
+    (ok (= 16 (length (secrets-protocol:token-hex 8))))
+    (ok (= 4 (length (secrets-protocol:token-urlsafe 3))))
+    (ok (= 36 (length (secrets-protocol:uuid))))
+    (ok (= 36 (length (secrets-protocol:make-uuid-v4))))
+    (ok (= 36 (length (secrets-protocol:make-uuid-v7))))
+    (ok (signals (secrets-protocol:hash-password "test")
+                 'secrets-protocol:secrets-error))))
+
+(deftest explicit-nil-disables-randomness
+  (let ((secrets-protocol:*secrets-backend* nil))
+    (ok (signals (secrets-protocol:token-hex 8 :backend nil)
+                 'secrets-protocol:secrets-error))
+    (ok (signals (secrets-protocol:make-uuid-v4 :backend nil)
                  'secrets-protocol:secrets-error))))
 
 (deftest constant-time-equal-pure

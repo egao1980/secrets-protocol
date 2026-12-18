@@ -7,10 +7,13 @@
 
 (defvar *secrets-backend*)
 
-(defun %ensure-backend (&optional (backend *secrets-backend*))
-  (or backend
-      (error 'secrets-error
-             :message "*secrets-backend* is nil — load crypto-backend-ironclad")))
+(defvar *os-secrets-backend*)
+
+(defun %random-backend ()
+  (or *secrets-backend* *os-secrets-backend*))
+
+(defun %ensure-backend (backend)
+  (or backend (error 'secrets-error :message "No secrets backend selected")))
 
 (defgeneric backend-random-bytes (backend n)
   (:documentation "Return N cryptographically strong random octets."))
@@ -42,15 +45,17 @@ matches. A malformed HASH signals SECRETS-ERROR."))
          :message (format nil "~a does not implement password-needs-rehash"
                           (class-name (class-of backend)))))
 
-(defun random-bytes (n &key (backend *secrets-backend*))
+(defun random-bytes (n &key (backend (%random-backend)))
+  "Return N random octets. A NIL *SECRETS-BACKEND* selects the OS.
+An explicit :BACKEND NIL disables generation and signals SECRETS-ERROR."
   (check-type n (integer 0 *))
   (backend-random-bytes (%ensure-backend backend) n))
 
-(defun token-bytes (n &key (backend *secrets-backend*))
+(defun token-bytes (n &key (backend (%random-backend)))
   "N bytes of CSPRNG output (Python secrets.token_bytes)."
   (random-bytes n :backend backend))
 
-(defun token-hex (n &key (backend *secrets-backend*))
+(defun token-hex (n &key (backend (%random-backend)))
   "Hex string of N random bytes (2N chars)."
   (string-downcase
    (encoding-protocol:encode (token-bytes n :backend backend) :encoding :base16)))
@@ -59,7 +64,7 @@ matches. A malformed HASH signals SECRETS-ERROR."))
   "URL-safe base64 without padding."
   (encoding-protocol:encode octets :encoding :base64url :pad nil))
 
-(defun token-urlsafe (n &key (backend *secrets-backend*))
+(defun token-urlsafe (n &key (backend (%random-backend)))
   "URL-safe base64 of N random bytes (Python secrets.token_urlsafe)."
   (%base64url (token-bytes n :backend backend)))
 
@@ -72,7 +77,8 @@ matches. A malformed HASH signals SECRETS-ERROR."))
             do (setf res (logior res (logxor (aref a i) (aref b i)))))
       (zerop res))))
 
-(defun uuid (&key (version :v4) (backend *secrets-backend*))
+(defun uuid (&key (version :v4) (backend (%random-backend)))
+  "Return a UUID string using the same backend selection as RANDOM-BYTES."
   (backend-uuid (%ensure-backend backend) :version version))
 
 (defun unix-ms-now ()
@@ -115,7 +121,7 @@ given (version and variant bits are not touched)."
       (error 'secrets-error :message (format nil "~a needs ~d random bytes" what n)))
     octets))
 
-(defun make-uuid-v4 (&key random-bytes (backend *secrets-backend*))
+(defun make-uuid-v4 (&key random-bytes (backend (%random-backend)))
   "RFC 9562 UUID version 4 string. RANDOM-BYTES is 16 CSPRNG octets (or drawn
 from BACKEND); the version and variant bits are set over them."
   (let ((octets (copy-seq (%random-octets random-bytes 16 backend "UUID v4"))))
@@ -123,7 +129,7 @@ from BACKEND); the version and variant bits are set over them."
           (aref octets 8) (logior (logand (aref octets 8) #x3f) #x80))
     (uuid-string octets)))
 
-(defun make-uuid-v7 (&key unix-ms random-bytes (backend *secrets-backend*))
+(defun make-uuid-v7 (&key unix-ms random-bytes (backend (%random-backend)))
   "RFC 9562 UUID version 7 string.
    RANDOM-BYTES is 10 CSPRNG octets (or drawn from BACKEND).
    UNIX-MS defaults to the current time from one clock, never below a timestamp

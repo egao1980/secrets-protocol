@@ -1,5 +1,5 @@
 (defsystem "secrets-protocol"
-  :version "0.3.0"
+  :version "0.4.0"
   :description "CLOS secrets protocol for cl-stack (CSPRNG, tokens, compare, UUID, password KDF)"
   :author "Nikolai Matiushev"
   :license "MIT"
