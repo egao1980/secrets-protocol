@@ -32,6 +32,26 @@
 (defmethod secrets-protocol:backend-random-bytes ((b stub-backend) n)
   (make-array n :element-type '(unsigned-byte 8) :initial-element #xAB))
 
+(deftest default-random-bytes
+  (let ((first (secrets-protocol:random-bytes 32))
+        (second (secrets-protocol:random-bytes 32)))
+    (ok (typep first '(vector (unsigned-byte 8) 32)))
+    (ok (typep second '(vector (unsigned-byte 8) 32)))
+    (ok (not (equalp first second))))
+  (ok (typep (secrets-protocol:random-bytes 0) '(vector (unsigned-byte 8) 0))))
+
+(deftest default-tokens
+  (ok (= 64 (length (secrets-protocol:token-hex 32))))
+  (ok (= 43 (length (secrets-protocol:token-urlsafe 32)))))
+
+(deftest random-backend-selection
+  (let ((stub (make-instance 'stub-backend)))
+    (ok (string= "abab" (secrets-protocol:token-hex 2 :backend stub)))
+    (let ((secrets-protocol:*secrets-backend* stub))
+      (ok (equalp #(#xab) (secrets-protocol:random-bytes 1)))
+      (ok (signals (secrets-protocol:random-bytes 1 :backend nil)
+                   'secrets-protocol:secrets-error)))))
+
 (defmethod secrets-protocol:backend-password-hash ((b stub-backend) password &key algorithm)
   (setf (stub-last-password b) password
         (stub-last-algorithm b) algorithm)

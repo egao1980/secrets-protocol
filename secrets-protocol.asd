@@ -1,17 +1,19 @@
 (defsystem "secrets-protocol"
-  :version "0.2.0"
+  :version "0.3.0"
   :description "CLOS secrets protocol for cl-stack (CSPRNG, tokens, compare, UUID, password KDF)"
   :author "Nikolai Matiushev"
   :license "MIT"
   :depends-on ("encoding-protocol" (:version "datetime-protocol" "0.8.0")
-               (:version "atomic-protocol" "0.1.2"))
+               (:version "atomic-protocol" "0.1.2")
+               (:feature (:or :windows :win32 :mswindows) "cffi"))
   :properties (:cl-repo
                (:ci (:with ("secrets-protocol/store"))))
   :serial t
   :pathname "src"
   :components ((:file "package")
                (:file "conditions")
-               (:file "protocol"))
+               (:file "protocol")
+               (:file "os-random"))
   :in-order-to ((test-op (test-op "secrets-protocol/tests"))))
 
 (defsystem "secrets-protocol/store"

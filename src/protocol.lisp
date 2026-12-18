@@ -5,7 +5,7 @@
 
 (defclass secrets-backend () ())
 
-(defvar *secrets-backend* nil)
+(defvar *secrets-backend*)
 
 (defun %ensure-backend (&optional (backend *secrets-backend*))
   (or backend
