@@ -6,18 +6,30 @@ Lispy **CLOS** secrets API for [cl-stack](https://github.com/egao1980/cl-stack) 
 |--------|------|------|
 | `secrets-protocol` (`stack-secrets`) | Protocol / API | this repo |
 | `secrets-protocol/store` | `secret-ref` + `resolve-secret` (material never lives on the ref) | this repo |
-| `crypto-backend-ironclad` | Default backend (Ironclad CSPRNG + uuid + Argon2id/Argon2i/PBKDF2) | [`egao1980/crypto-backend-ironclad`](https://github.com/egao1980/crypto-backend-ironclad) |
+| `crypto-backend-ironclad` | Optional backend with password hashing (Argon2id/Argon2i/PBKDF2) | [`egao1980/crypto-backend-ironclad`](https://github.com/egao1980/crypto-backend-ironclad) |
 
-Digests/AEAD live in [`crypto-protocol`](https://github.com/egao1980/crypto-protocol). The Ironclad backend implements **both** protocols in one system — there is no separate `secrets-backend-os`.
+## Random bytes and tokens
+
+Loading `secrets-protocol` in a fresh image installs a backend that uses the
+operating system's cryptographic random source. `random-bytes` returns exactly
+the requested number of octets, including zero. Tokens and UUIDs use the same
+backend. If the OS cannot supply the bytes, the call signals `secrets-error`.
+It never substitutes a weaker generator or returns partial output.
+
+Bind `*secrets-backend*` to select a backend dynamically or pass `:backend`
+to override it for one call. Explicit `nil` still signals `secrets-error`.
+The built-in backend also signals `secrets-error` for password operations.
+There are no new restarts. Load `crypto-backend-ironclad` to install its
+backend for both secrets and [crypto](https://github.com/egao1980/crypto-protocol).
 
 ```lisp
-(asdf:load-system "crypto-backend-ironclad")
-;; binds *secrets-backend* and *crypto-backend*
+(asdf:load-system "secrets-protocol")
 
 (stack-secrets:token-hex 32)
 (stack-secrets:token-urlsafe 32)
 (stack-secrets:uuid :version :v4)
 
+(asdf:load-system "crypto-backend-ironclad")
 (let ((h (stack-secrets:hash-password "s3cret")))
   (stack-secrets:verify-password "s3cret" h))
 ```
