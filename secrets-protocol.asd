@@ -28,7 +28,8 @@
   :in-order-to ((test-op (test-op "secrets-protocol/tests"))))
 
 (defsystem "secrets-protocol/tests"
-  :depends-on ("secrets-protocol" "secrets-protocol/store" "rove")
+  :depends-on ("secrets-protocol" "secrets-protocol/store"
+               (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
   :components ((:file "package")
