@@ -28,6 +28,18 @@
     (ok (secrets-protocol:constant-time-equal a b))
     (ng (secrets-protocol:constant-time-equal a c))))
 
+(deftest secrets-error-cause
+  ;; #31: the underlying condition is kept and shown
+  (ok (null (secrets-protocol:secrets-error-cause
+             (make-condition 'secrets-protocol:secrets-error :message "m"))))
+  (ok (string= "secrets error: m"
+               (princ-to-string
+                (make-condition 'secrets-protocol:secrets-error :message "m"))))
+  (let* ((cause (make-condition 'simple-error :format-control "too many open files"))
+         (c (make-condition 'secrets-protocol:secrets-error :message "m" :cause cause)))
+    (ok (eq cause (secrets-protocol:secrets-error-cause c)))
+    (ok (string= "secrets error: m (too many open files)" (princ-to-string c)))))
+
 (deftest uuid-v7-rfc9562-vector
   ;; RFC 9562 Appendix A.4 (unix_ts_ms / rand_a / rand_b).
   (let* ((rand #(#xCC #xC3 #x18 #xC4 #xDC #x0C #x0C #x07 #x39 #x8F))

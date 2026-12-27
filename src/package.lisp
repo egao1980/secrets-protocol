@@ -3,6 +3,7 @@
   (:nicknames #:stack-secrets)
   (:export #:secrets-error
            #:secrets-error-message
+           #:secrets-error-cause
            #:secrets-verify-error
 
            #:secrets-backend
