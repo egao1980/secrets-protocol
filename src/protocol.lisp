@@ -109,10 +109,6 @@ given (version and variant bits are not touched)."
     (format nil "~a-~a-~a-~a-~a"
             (hex 0 4) (hex 4 6) (hex 6 8) (hex 8 10) (hex 10 16))))
 
-(defun %uuid-string (octets)
-  "Old internal name of UUID-STRING, kept for crypto-backend-ironclad <= 0.5.0."
-  (uuid-string octets))
-
 (defun %random-octets (given n backend what)
   (let ((octets (if given
                     (coerce given '(simple-array (unsigned-byte 8) (*)))
