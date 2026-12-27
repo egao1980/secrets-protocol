@@ -88,3 +88,35 @@ jobs:
       - uses: egao1980/cl-repository/.github/actions/ci@main
         with:
           phase: test
+
+  # The Secret Service needs a session bus and an unlocked keyring; the plain
+  # ubuntu job has neither and skips those tests.
+  test-libsecret:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: egao1980/cl-repository/.github/actions/setup-lisp@main
+        with:
+          roswell-version: ${{ env.ROSWELL_VERSION }}
+      - name: Start a session bus and GNOME Keyring
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dbus gnome-keyring libsecret-1-0
+          address=$(dbus-daemon --session --fork --print-address)
+          export DBUS_SESSION_BUS_ADDRESS="$address"
+          printf '\n' | gnome-keyring-daemon --daemonize --unlock --components=secrets
+          {
+            echo "DBUS_SESSION_BUS_ADDRESS=$address"
+            echo "SECRETS_OS_STORE=required"
+          } >> "$GITHUB_ENV"
+      - uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: install
+      - uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: test

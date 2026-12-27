@@ -6,6 +6,7 @@ Lispy **CLOS** secrets API for [cl-stack](https://github.com/egao1980/cl-stack) 
 |--------|------|------|
 | `secrets-protocol` (`stack-secrets`) | Protocol / API | this repo |
 | `secrets-protocol/store` | `secret-ref` + `resolve-secret` (material never lives on the ref) | this repo |
+| `secrets-protocol/os-store` | The operating system's secret store: macOS Keychain, Windows Credential Manager, libsecret | this repo |
 | `secrets-protocol/otp` | One-time passwords: HOTP (RFC 4226), TOTP (RFC 6238), `otpauth://` URIs | this repo |
 | `crypto-backend-ironclad` | Optional backend with password hashing (Argon2id/Argon2i/PBKDF2) | [`egao1980/crypto-backend-ironclad`](https://github.com/egao1980/crypto-backend-ironclad) |
 
@@ -53,6 +54,38 @@ Offline demo (journal the ref, not the material):
 sbcl --load examples/store.lisp
 ```
 
+## The operating system's secret store
+
+`secrets-protocol/os-store` keeps secrets where the desktop does: the login
+Keychain on macOS, Credential Manager on Windows, the Secret Service (GNOME
+Keyring, KWallet) through libsecret on Linux.
+
+```lisp
+(asdf:load-system "secrets-protocol/os-store")
+
+(defvar *store* (stack-secrets:make-os-secret-store))
+(stack-secrets:put-secret *store* "my-app" "api-key" "s3cret")
+(stack-secrets:find-secret *store* "my-app" "api-key")   ; "s3cret", or NIL
+(stack-secrets:list-secrets *store* "my-app")            ; secret-refs, no material
+(stack-secrets:delete-secret *store* "my-app" "api-key") ; T
+```
+
+- The name is the service and the key the account, so `security
+  find-generic-password`, Credential Manager and `secret-tool` show the entries.
+- `resolve-secret` works on every store and has the `use-value` restart.
+- The OS may ask the user to unlock the store or to allow the access. With
+  `(make-os-secret-store :prompt nil)` it never asks.
+- `secret-store-unavailable` (a `secrets-error`): locked, no session, libsecret not
+  installed, or the user would have to be asked.
+- macOS ties an entry to the program that wrote it: another program, another Lisp
+  binary too, makes it ask.
+- Windows holds at most 2560 octets per entry and ignores case: a key that differs
+  only in case from a stored one is refused.
+- libsecret cannot store a NUL character.
+
+A new store has methods on `find-secret`, `put-secret`, `delete-secret` and
+`list-secrets`.
+
 ## One-time passwords
 
 `secrets-protocol/otp` works with authenticator apps. No backend is needed.
@@ -86,6 +119,12 @@ sbcl --load examples/store.lisp
 
 Tests: the RFC 4226 and RFC 6238 vectors, and codes and URIs from pyotp
 (`tests/pyotp/generate.py`).
+
+## 0.6.0
+
+- `secrets-protocol/os-store` (above) and `secret-store-unavailable`.
+- `find-secret`, `delete-secret` and `list-secrets` on every store.
+  `resolve-secret` is now a method on `secret-store` that calls `find-secret`.
 
 ## 0.5.0
 

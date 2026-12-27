@@ -4,6 +4,7 @@
   (:export #:secrets-error
            #:secrets-error-message
            #:secrets-error-cause
+           #:secret-store-unavailable
            #:secrets-backend
            #:*secrets-backend*
 
@@ -33,6 +34,11 @@
            #:secret-store-p
            #:resolve-secret
            #:put-secret
+           #:find-secret
+           #:delete-secret
+           #:list-secrets
+           #:os-secret-store
+           #:make-os-secret-store
 
            #:in-memory-secret-store
            #:in-memory-secret-store-p

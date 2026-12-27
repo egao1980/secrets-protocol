@@ -7,3 +7,7 @@
   (:report (lambda (c s)
              (format s "secrets error~@[: ~a~]~@[ (~a)~]"
                      (secrets-error-message c) (secrets-error-cause c)))))
+
+(define-condition secret-store-unavailable (secrets-error) ()
+  (:documentation "The secret store cannot be used now: locked, not running, not
+installed, or it needs the user and may not ask."))
