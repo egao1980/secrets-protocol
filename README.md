@@ -6,6 +6,7 @@ Lispy **CLOS** secrets API for [cl-stack](https://github.com/egao1980/cl-stack) 
 |--------|------|------|
 | `secrets-protocol` (`stack-secrets`) | Protocol / API | this repo |
 | `secrets-protocol/store` | `secret-ref` + `resolve-secret` (material never lives on the ref) | this repo |
+| `secrets-protocol/otp` | One-time passwords: HOTP (RFC 4226), TOTP (RFC 6238), `otpauth://` URIs | this repo |
 | `crypto-backend-ironclad` | Optional backend with password hashing (Argon2id/Argon2i/PBKDF2) | [`egao1980/crypto-backend-ironclad`](https://github.com/egao1980/crypto-backend-ironclad) |
 
 ## Random bytes and tokens
@@ -51,6 +52,52 @@ Offline demo (journal the ref, not the material):
 ```bash
 sbcl --load examples/store.lisp
 ```
+
+## One-time passwords
+
+`secrets-protocol/otp` works with authenticator apps. No backend is needed.
+
+```lisp
+(asdf:load-system "secrets-protocol/otp")
+
+;; enrolment: one secret per user, shown as a QR code of the URI
+(defvar *secret* (stack-secrets:make-otp-secret))
+(stack-secrets:otpauth-uri *secret* :account "al@example.com" :issuer "Example")
+;; "otpauth://totp/Example:al%40example.com?secret=...&issuer=Example"
+
+;; login: the matching time step, or NIL
+(let ((step (stack-secrets:verify-totp *secret* typed-code :after last-step)))
+  (when step (save-last-step step)))
+```
+
+- `totp` / `hotp` give the code as a string. A secret is octets or base32
+  (spaces, hyphens, lower case and missing padding are fine).
+- `:digits` 6 (default) to 8, `:algorithm` `:sha1` (default), `:sha256` or
+  `:sha512`, `:period` 30 seconds.
+- `verify-totp` accepts one step of clock drift each way (`:window`). Store its
+  value and pass it as `:after`: the same code is not accepted twice.
+- `verify-hotp` returns the matching counter, from the stored one to
+  `:look-ahead` further. Store the value plus one.
+- A malformed code is NIL. Comparison is constant-time. Limiting the attempts per
+  user is up to the caller.
+- `parse-otpauth-uri` returns the secret's octets and a plist with the other
+  arguments of `otpauth-uri`. A bad secret or URI signals `secrets-error`, whose
+  text does not quote the URI.
+
+Tests: the RFC 4226 and RFC 6238 vectors, and codes and URIs from pyotp
+(`tests/pyotp/generate.py`).
+
+## 0.5.0
+
+- `secrets-protocol/otp` (above).
+- `constant-time-equal` takes strings too, compared as UTF-8. A string that has no
+  UTF-8 form signals `encoding-protocol:encoding-error`.
+- `secrets-error-cause`: the condition behind a `secrets-error`, or NIL. Set when
+  `/dev/urandom` cannot be read.
+- The `use-value` restart of `resolve-secret` reads the typed line as a string.
+  It was read as Lisp.
+- Removed: `secrets-verify-error` (never signalled; `verify-password` returns NIL
+  on a mismatch) and the internal alias `%uuid-string`.
 
 ## 0.2.0
 
