@@ -28,6 +28,30 @@
     (ok (secrets-protocol:constant-time-equal a b))
     (ng (secrets-protocol:constant-time-equal a c))))
 
+(deftest-parametrize constant-time-equal-strings
+    ;; #30: strings compare as their UTF-8 octets
+    ((a b expected)
+     ("token" "token" t)
+     ("token" "tokem" nil)
+     ("token" "toke" nil)
+     ("toke" "token" nil)
+     ("" "" t)
+     ("" "a" nil)
+     ("pässwörd" "pässwörd" t)
+     ("pässwörd" "passwörd" nil)
+     ("pä" #(#x70 #xc3 #xa4) t)
+     (#(#x70 #xc3 #xa4) "pä" t)
+     ("pä" #(#x70 #xe4) nil))
+  (ok (eq expected (secrets-protocol:constant-time-equal a b))))
+
+(deftest constant-time-equal-unencodable
+  ;; as HASH-PASSWORD: a lone surrogate has no UTF-8 form
+  (let ((surrogate (code-char #xD800)))
+    (if surrogate
+        (ok (signals (secrets-protocol:constant-time-equal (string surrogate) "a")
+                     'encoding-protocol:encoding-error))
+        (skip "no surrogate characters on this Lisp"))))
+
 (deftest secrets-error-cause
   ;; #31: the underlying condition is kept and shown
   (ok (null (secrets-protocol:secrets-error-cause

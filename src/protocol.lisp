@@ -68,14 +68,25 @@ An explicit :BACKEND NIL disables generation and signals SECRETS-ERROR."
   "URL-safe base64 of N random bytes (Python secrets.token_urlsafe)."
   (%base64url (token-bytes n :backend backend)))
 
+(defun %octets (value)
+  "VALUE as a simple octet vector; a string as UTF-8."
+  (etypecase value
+    ((simple-array (unsigned-byte 8) (*)) value)
+    (string (coerce (encoding-protocol:encode value :encoding :utf-8)
+                    '(simple-array (unsigned-byte 8) (*))))
+    (vector (coerce value '(simple-array (unsigned-byte 8) (*))))))
+
 (defun constant-time-equal (a b)
-  "Timing-safe equality for octet vectors (Python compare_digest / JCA isEqual)."
-  (let ((a (coerce a '(simple-array (unsigned-byte 8) (*))))
-        (b (coerce b '(simple-array (unsigned-byte 8) (*)))))
-    (let ((res (if (= (length a) (length b)) 0 1)))
-      (loop for i from 0 below (min (length a) (length b))
-            do (setf res (logior res (logxor (aref a i) (aref b i)))))
-      (zerop res))))
+  "T if A and B, each an octet vector or a string (compared as UTF-8), are equal.
+The time does not depend on where they differ; it does show their lengths
+(Python compare_digest / JCA isEqual). A string UTF-8 cannot encode signals
+ENCODING-PROTOCOL:ENCODING-ERROR."
+  (let* ((a (%octets a))
+         (b (%octets b))
+         (res (if (= (length a) (length b)) 0 1)))
+    (loop for i from 0 below (min (length a) (length b))
+          do (setf res (logior res (logxor (aref a i) (aref b i)))))
+    (zerop res)))
 
 (defun uuid (&key (version :v4) (backend (%random-backend)))
   "Return a UUID string using the same backend selection as RANDOM-BYTES."
@@ -149,25 +160,17 @@ from BACKEND); the version and variant bits are set over them."
     ((:v4 :4) (make-uuid-v4 :backend backend))
     ((:v7 :7) (make-uuid-v7 :backend backend))))
 
-(defun %password-octets (password)
-  (etypecase password
-    ((simple-array (unsigned-byte 8) (*)) password)
-    ((vector (unsigned-byte 8)) (coerce password '(simple-array (unsigned-byte 8) (*))))
-    (string
-     (coerce (encoding-protocol:encode password :encoding :utf-8)
-             '(simple-array (unsigned-byte 8) (*))))))
-
 (defun hash-password (password &key (algorithm :argon2id) (backend *secrets-backend*))
   "Hash PASSWORD (a string, UTF-8, or octets) for storage. ALGORITHM :argon2id by
 default (RFC 9106); :argon2i and :pbkdf2 when the backend has them."
-  (backend-password-hash (%ensure-backend backend) (%password-octets password)
+  (backend-password-hash (%ensure-backend backend) (%octets password)
                          :algorithm algorithm))
 
 (defun verify-password (password hash &key (backend *secrets-backend*))
   "T if PASSWORD matches HASH (from HASH-PASSWORD, any algorithm or version the
 backend reads), NIL if it does not: check the value. A malformed HASH signals
 SECRETS-ERROR. After T, check PASSWORD-NEEDS-REHASH and store a fresh hash if T."
-  (backend-password-verify (%ensure-backend backend) (%password-octets password) hash))
+  (backend-password-verify (%ensure-backend backend) (%octets password) hash))
 
 (defun password-needs-rehash (hash &key (algorithm :argon2id) (backend *secrets-backend*))
   "T when HASH is weaker than what HASH-PASSWORD writes now with ALGORITHM (another
