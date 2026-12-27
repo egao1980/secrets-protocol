@@ -169,7 +169,8 @@ default (RFC 9106); :argon2i and :pbkdf2 when the backend has them."
 
 (defun verify-password (password hash &key (backend *secrets-backend*))
   "T if PASSWORD matches HASH (from HASH-PASSWORD, any algorithm or version the
-backend reads). Then check PASSWORD-NEEDS-REHASH and store a fresh hash if T."
+backend reads), NIL if it does not: check the value. A malformed HASH signals
+SECRETS-ERROR. After T, check PASSWORD-NEEDS-REHASH and store a fresh hash if T."
   (backend-password-verify (%ensure-backend backend) (%password-octets password) hash))
 
 (defun password-needs-rehash (hash &key (algorithm :argon2id) (backend *secrets-backend*))

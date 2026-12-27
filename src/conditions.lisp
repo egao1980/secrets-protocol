@@ -7,5 +7,3 @@
   (:report (lambda (c s)
              (format s "secrets error~@[: ~a~]~@[ (~a)~]"
                      (secrets-error-message c) (secrets-error-cause c)))))
-
-(define-condition secrets-verify-error (secrets-error) ())
