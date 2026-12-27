@@ -30,3 +30,18 @@
                       (use-value "fallback" c))))
       (setf got (secrets-protocol:resolve-secret store ref)))
     (ok (string= "fallback" got))))
+
+(deftest resolve-secret-use-value-interactive
+  ;; #29: the typed line is the secret, as a string, never read as Lisp
+  (let ((store (secrets-protocol:make-in-memory-secret-store))
+        (ref (secrets-protocol:make-secret-ref :name "svc" :key "missing")))
+    (dolist (typed '("s3cret" "correct horse" "#.(+ 1 2)"))
+      (let* ((input (make-string-input-stream (format nil "~a~%rest" typed)))
+             (*query-io* (make-two-way-stream input (make-broadcast-stream)))
+             (got (handler-bind ((secrets-protocol:secrets-error
+                                   (lambda (c)
+                                     (invoke-restart-interactively
+                                      (find-restart 'use-value c)))))
+                    (secrets-protocol:resolve-secret store ref))))
+        (ok (equal typed got))
+        (ok (equal "rest" (read-line input nil)))))))

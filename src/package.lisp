@@ -3,8 +3,7 @@
   (:nicknames #:stack-secrets)
   (:export #:secrets-error
            #:secrets-error-message
-           #:secrets-verify-error
-
+           #:secrets-error-cause
            #:secrets-backend
            #:*secrets-backend*
 
@@ -41,6 +40,13 @@
            #:backend-password-needs-rehash
            #:password-needs-rehash
            #:uuid-string
-           #:make-uuid-v4))
+           #:make-uuid-v4
+           #:hotp
+           #:totp
+           #:verify-hotp
+           #:verify-totp
+           #:make-otp-secret
+           #:otpauth-uri
+           #:parse-otpauth-uri))
 
 (in-package #:secrets-protocol)

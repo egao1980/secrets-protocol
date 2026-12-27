@@ -28,6 +28,42 @@
     (ok (secrets-protocol:constant-time-equal a b))
     (ng (secrets-protocol:constant-time-equal a c))))
 
+(deftest-parametrize constant-time-equal-strings
+    ;; #30: strings compare as their UTF-8 octets
+    ((a b expected)
+     ("token" "token" t)
+     ("token" "tokem" nil)
+     ("token" "toke" nil)
+     ("toke" "token" nil)
+     ("" "" t)
+     ("" "a" nil)
+     ("pässwörd" "pässwörd" t)
+     ("pässwörd" "passwörd" nil)
+     ("pä" #(#x70 #xc3 #xa4) t)
+     (#(#x70 #xc3 #xa4) "pä" t)
+     ("pä" #(#x70 #xe4) nil))
+  (ok (eq expected (secrets-protocol:constant-time-equal a b))))
+
+(deftest constant-time-equal-unencodable
+  ;; as HASH-PASSWORD: a lone surrogate has no UTF-8 form
+  (let ((surrogate (code-char #xD800)))
+    (if surrogate
+        (ok (signals (secrets-protocol:constant-time-equal (string surrogate) "a")
+                     'encoding-protocol:encoding-error))
+        (skip "no surrogate characters on this Lisp"))))
+
+(deftest secrets-error-cause
+  ;; #31: the underlying condition is kept and shown
+  (ok (null (secrets-protocol:secrets-error-cause
+             (make-condition 'secrets-protocol:secrets-error :message "m"))))
+  (ok (string= "secrets error: m"
+               (princ-to-string
+                (make-condition 'secrets-protocol:secrets-error :message "m"))))
+  (let* ((cause (make-condition 'simple-error :format-control "too many open files"))
+         (c (make-condition 'secrets-protocol:secrets-error :message "m" :cause cause)))
+    (ok (eq cause (secrets-protocol:secrets-error-cause c)))
+    (ok (string= "secrets error: m (too many open files)" (princ-to-string c)))))
+
 (deftest uuid-v7-rfc9562-vector
   ;; RFC 9562 Appendix A.4 (unix_ts_ms / rand_a / rand_b).
   (let* ((rand #(#xCC #xC3 #x18 #xC4 #xDC #x0C #x0C #x07 #x39 #x8F))

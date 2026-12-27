@@ -8,8 +8,8 @@
       (with-open-file (source #p"/dev/urandom" :element-type '(unsigned-byte 8))
         (unless (= (length octets) (read-sequence octets source))
           (error 'secrets-error :message "Short read from /dev/urandom")))
-    ((or file-error stream-error) ()
-      (error 'secrets-error :message "Cannot read /dev/urandom"))))
+    ((or file-error stream-error) (c)
+      (error 'secrets-error :message "Cannot read /dev/urandom" :cause c))))
 
 #+(or windows win32 mswindows)
 (defparameter *bcrypt*
